@@ -1,32 +1,28 @@
-// Offline support: app files and the libraries it loads are cached after the first visit.
-var CACHE = 'kira-app-v15';
-var CORE = ['./', './index.html', './shim.js', './firebase-config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './maskable-512.png'];
-var HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com', 'cdn.jsdelivr.net', 'tessdata.projectnaptha.com'];
-
-self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));
+// Kira service worker: network-first so updates show up, cache fallback for offline.
+const CACHE = 'kira-app-v22';
+self.addEventListener('install', e => { self.skipWaiting(); });
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
-self.addEventListener('activate', function (e) {
-  e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
-});
-self.addEventListener('fetch', function (e) {
-  var req = e.request;
-  if (req.method !== 'GET') return;
-  var url = new URL(req.url);
-  var ok = url.origin === location.origin || (HOSTS.indexOf(url.hostname) !== -1 && /\.(js|css|woff2?|traineddata|gz|wasm)/.test(url.pathname + '.') || url.hostname.indexOf('fonts.g') === 0);
-  if (!ok) return;
-  e.respondWith(
-    caches.match(req).then(function (hit) {
-      var net = fetch(req).then(function (res) {
-        if (res && (res.ok || res.type === 'opaque')) {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, copy); });
-        }
-        return res;
-      }).catch(function () { return hit; });
-      return hit || net;
-    })
-  );
+self.addEventListener('fetch', e => {
+  const r = e.request;
+  if (r.method !== 'GET') return;
+  const u = new URL(r.url);
+  if (u.origin !== location.origin) return; // let Firebase/Google requests go straight to network
+  e.respondWith((async () => {
+    try {
+      const res = await fetch(r);
+      if (res && res.ok) { const c = await caches.open(CACHE); c.put(r, res.clone()); }
+      return res;
+    } catch (err) {
+      const hit = await caches.match(r, { ignoreSearch: true });
+      if (hit) return hit;
+      if (r.mode === 'navigate') { const idx = await caches.match('index.html') || await caches.match('./'); if (idx) return idx; }
+      throw err;
+    }
+  })());
 });
