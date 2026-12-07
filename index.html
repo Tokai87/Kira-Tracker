@@ -685,6 +685,11 @@ body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
 .fxa { display: flex; gap: 8px; margin-top: 12px; }
 .fxa .ghost { flex: 1; }
 .fxa .ghost.armed { color: var(--neg); border-color: var(--neg); }
+
+.dlist li.done .what b { text-decoration: line-through; color: var(--muted); }
+.dlist li.done .amt { color: var(--muted); }
+.dlist .tickb { display: grid; place-items: center; font-size: 15px; color: transparent; }
+.dlist .tickb.on { background: var(--pos); border-color: var(--pos); color: #fff; }
 </style>
 </head>
 <body>
@@ -2509,8 +2514,13 @@ body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
           '<span class="fxic">' + (r.img ? '<img alt="" src="' + esc(r.img) + '">' : catChip(r.cat, 'expense', true)) + '</span>' +
           '<div class="what"><b>' + esc(r.note || r.cat) + '</b></div>' +
           '<span class="chev" aria-hidden="true">' + (open ? '▴' : '▾') + '</span></div>' +
-          (open ? '<div class="fxd"><dl><div><dt>Amount</dt><dd class="num">' + esc(fmt(r.amt)) + '</dd></div><div><dt>Category</dt><dd>' + esc(r.cat) + '</dd></div><div><dt>Due</dt><dd>' + ordinal(r.day) + ' of the month</dd></div><div><dt>Status</dt><dd>' + (done ? 'Paid' : (isNow && r.day < now.getDate() ? 'Overdue' : 'Pending')) + '</dd></div></dl>' +
-            (r.ex ? '' : '<div class="fxa"><button type="button" class="ghost" data-ficon="' + esc(r.id) + '">Change icon</button><button type="button" class="ghost' + (armed ? ' armed' : '') + '" data-fdel="' + esc(r.id) + '">' + (armed ? 'Remove?' : 'Remove') + '</button></div>') + '</div>' : '') +
+          (open && ui.fxEdit === r.id ? '<div class="fxd"><div class="field"><label for="fxeName">Name</label><input id="fxeName" maxlength="40" autocomplete="off" value="' + esc(r.note || '') + '"></div>' +
+            '<div class="row2"><div class="field"><label for="fxeAmt">Amount (RM)</label><input id="fxeAmt" inputmode="decimal" autocomplete="off" value="' + esc((r.amt / 100).toFixed(2)) + '"></div>' +
+            '<div class="field"><label for="fxeDay">Due day (1-28)</label><input id="fxeDay" inputmode="numeric" maxlength="2" autocomplete="off" value="' + r.day + '"></div></div>' +
+            '<div class="field"><label for="fxeCat">Category</label><select id="fxeCat">' + (CATS.expense.indexOf(r.cat) === -1 ? CATS.expense.concat([r.cat]) : CATS.expense).map(function (c) { return '<option' + (c === r.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
+            '<p class="err" id="fxeErr" role="alert"></p><div class="fxa"><button type="button" class="ghost" data-fcancel="1">Cancel</button><button type="button" class="primary" data-fsave="' + esc(r.id) + '">Save</button></div></div>' :
+          open ? '<div class="fxd"><dl><div><dt>Amount</dt><dd class="num">' + esc(fmt(r.amt)) + '</dd></div><div><dt>Category</dt><dd>' + esc(r.cat) + '</dd></div><div><dt>Due</dt><dd>' + ordinal(r.day) + ' of the month</dd></div><div><dt>Status</dt><dd>' + (done ? 'Paid' : (isNow && r.day < now.getDate() ? 'Overdue' : 'Pending')) + '</dd></div></dl>' +
+            (r.ex ? '' : '<div class="fxa"><button type="button" class="ghost" data-fedit="' + esc(r.id) + '">Edit</button><button type="button" class="ghost" data-ficon="' + esc(r.id) + '">Change icon</button><button type="button" class="ghost' + (armed ? ' armed' : '') + '" data-fdel="' + esc(r.id) + '">' + (armed ? 'Remove?' : 'Remove') + '</button></div>') + '</div>' : '') +
           '</li>';
       }).join('');
     }).join('') : '<li class="foot" style="margin:0;display:block">No fixed expenses yet. Add rent, bills and subscriptions so they are set aside first.</li>';
@@ -2693,13 +2703,14 @@ body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
     var fixed = Array.from(S.rec.values()).filter(function (r) { return r.type === 'expense' && (!r.start || r.start <= m); }).sort(function (x, y) { return x.day - y.day; });
     var left = fixed.filter(function (r) { return !paid[r.id]; });
     var done = fixed.length - left.length;
-    html += '<section class="dc"><div class="dh"><div><h2>Left This Month</h2><p>' + (left.length ? 'Tap any item to finish it' : 'Fixed expenses and bills') + '</p></div>' +
+    html += '<section class="dc"><div class="dh"><div><h2>Left This Month</h2><p>' + (left.length ? 'Tap an item to mark it paid, tap again to undo' : 'Fixed expenses and bills') + '</p></div>' +
       (fixed.length ? '<span class="dpill">' + (left.length ? left.length + ' left' : 'All done') + '</span>' : '') + '</div>';
     if (fixed.length) {
       html += '<div class="dprog"><span>' + done + ' of ' + fixed.length + ' completed</span><span>' + Math.round(done / fixed.length * 100) + '%</span></div><div class="dbar"><i style="width:' + Math.round(done / fixed.length * 100) + '%"></i></div>';
-      if (left.length) html += '<ul class="list dlist" style="margin-top:6px">' + left.slice(0, 5).map(function (r) {
-        return '<li class="tap" data-fix="' + esc(r.id) + '" role="button" tabindex="0">' + (r.img ? '<span class="fxic"><img alt="" src="' + esc(r.img) + '"></span>' : catChip(r.cat, 'expense', false)) + '<div class="what"><b>' + esc(r.note || r.cat) + '</b><span>Due ' + ordinal(r.day) + '</span></div><div class="amt num">' + esc(ui.hide ? 'RM •••' : fmt(r.amt)) + '</div><span class="tickb" aria-hidden="true"></span></li>';
-      }).join('') + '</ul>';
+      html += '<ul class="list dlist" style="margin-top:6px">' + fixed.slice(0, 8).map(function (r) {
+        var dn = !!paid[r.id];
+        return '<li class="tap' + (dn ? ' done' : '') + '" data-fix="' + esc(r.id) + '" role="button" tabindex="0" aria-pressed="' + dn + '">' + (r.img ? '<span class="fxic"><img alt="" src="' + esc(r.img) + '"></span>' : catChip(r.cat, 'expense', false)) + '<div class="what"><b>' + esc(r.note || r.cat) + '</b><span>' + (dn ? 'Paid' : 'Due ' + ordinal(r.day)) + '</span></div><div class="amt num">' + esc(ui.hide ? 'RM •••' : fmt(r.amt)) + '</div><span class="tickb' + (dn ? ' on' : '') + '" aria-hidden="true">' + (dn ? '&#10003;' : '') + '</span></li>';
+      }).join('') + '</ul>' + (fixed.length > 8 ? '<button type="button" class="dlink" data-d="plan">See all ' + fixed.length + ' &rarr;</button>' : '');
     } else html += '<p class="dempty">Add rent, bills and other fixed expenses in Plan, then tick them off here each month.</p><button type="button" class="dlink" data-d="plan">Open Plan &rarr;</button>';
     html += '</section>';
 
@@ -2720,7 +2731,7 @@ body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
     if (fx) {
       if (ui.demo) { toast('These are examples. Add your own fixed expense in Plan first.'); return; }
       var rid = fx.getAttribute('data-fix'), pid = rid + '_' + ui.month;
-      if (!D.paid.has(pid)) put('paid', { id: pid, rid: rid, m: ui.month, t: Date.now() });
+      if (D.paid.has(pid)) del('paid', pid); else put('paid', { id: pid, rid: rid, m: ui.month, t: Date.now() });
       return;
     }
     var ac = e.target.closest('[data-acc]');
@@ -2789,7 +2800,7 @@ body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
   });
 
   // ---------- custom icon for a fixed expense ----------
-  ui.icId = null; ui.fxOpen = {};
+  ui.icId = null; ui.fxOpen = {}; ui.fxEdit = null;
   function fxIcon(r) {
     return '<button type="button" class="fxic" data-ficon="' + esc(r.id) + '" aria-label="Change icon for ' + esc(r.note || r.cat) + '">' +
       (r.img ? '<img alt="" src="' + esc(r.img) + '">' : catChip(r.cat, 'expense', true)) + '</button>';
@@ -3313,6 +3324,21 @@ body { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
     if (ic) { openIc(ic.getAttribute('data-ficon')); return; }
     var a = e.target.closest('[data-act="edit"]');
     if (a) { openPlan(); return; }
+    var fe = e.target.closest('[data-fedit]');
+    if (fe) { ui.fxEdit = fe.getAttribute('data-fedit'); ui.armed = null; renderAll(); return; }
+    if (e.target.closest('[data-fcancel]')) { ui.fxEdit = null; renderAll(); return; }
+    var fs = e.target.closest('[data-fsave]');
+    if (fs) {
+      var rr = D.rec.get(fs.getAttribute('data-fsave')), er = $('fxeErr');
+      if (!rr) return;
+      var nm = $('fxeName').value.trim(), am = parseAmount($('fxeAmt').value), dy = parseInt($('fxeDay').value, 10);
+      if (!isFinite(am) || am <= 0) { er.textContent = 'Enter an amount greater than 0.'; return; }
+      if (!(dy >= 1 && dy <= 28)) { er.textContent = 'Due day must be between 1 and 28.'; return; }
+      ui.fxEdit = null;
+      put('rec', Object.assign({}, rr, { note: nm, amt: am, day: dy, cat: $('fxeCat').value }));
+      toast('Saved.');
+      return;
+    }
     var tg = e.target.closest('[data-ftog]');
     if (tg && !e.target.closest('[data-ftick]')) { var gid = tg.getAttribute('data-ftog'); ui.fxOpen[gid] = !ui.fxOpen[gid]; ui.armed = null; renderAll(); return; }
     var tk = e.target.closest('[data-ftick]');
